@@ -33,8 +33,9 @@ The rules of the matrix:
 
 - the version of a CRD is **discovered** (the API server answers it), never
   fixed in the code;
-- a CRD the cluster does not serve is an empty list and
-  `installed: false` - never an error;
+- a CRD the cluster does not serve is an empty list - never an error.
+  The payload carries only the objects: the state of the collector travels
+  with the heartbeat (`collectors.<kind>.ok`);
 - a cluster without the metrics API has **no usage**: `available: false`
   and no item. The absence is never turned into a zero;
 - the kinds are independent: the failure of one is a

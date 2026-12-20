@@ -6,8 +6,9 @@ GKE) and the same code runs on the three clouds.
 
 The rules of the matrix:
 
-* a CRD the cluster does not serve is an **empty list** and
-  "installed": false - never an error;
+* a CRD the cluster does not serve is an **empty list** - never an
+  error. The payload carries only the objects: the state of the
+  collector travels with the heartbeat (`collectors.<kind>.ok`);
 * a cluster without the metrics API has **no usage**: "available": false
   and no item - the absence is never turned into a zero;
 * the kinds are independent: the failure of one is reported by the
@@ -25,14 +26,37 @@ from cloudpilot_cluster_agent.governance import filter_governance_labels
 from cloudpilot_cluster_agent.pools import resolve_capacity_type, resolve_node_pool
 from cloudpilot_cluster_agent.quantities import cpu_millicores, is_memory_quantity, memory_bytes
 
-#: The Karpenter resources the agent reads, with the group that serves them.
+#: The Karpenter resources the agent reads, with the group that serves
+#: them and the kind the wire contract v2 names them with. The NodeClass
+#: of every cloud has its own kind: the generic one belongs to the Auto
+#: Mode of the EKS alone.
 KARPENTER_RESOURCES: tuple[tuple[str, str, str], ...] = (
     ("karpenter.sh", "nodepools", "NodePool"),
     ("karpenter.sh", "nodeclaims", "NodeClaim"),
-    ("karpenter.k8s.aws", "ec2nodeclasses", "NodeClass"),
-    ("karpenter.azure.com", "aksnodeclasses", "NodeClass"),
-    ("karpenter.k8s.gcp", "gcenodeclasses", "NodeClass"),
+    ("karpenter.k8s.aws", "ec2nodeclasses", "EC2NodeClass"),
+    ("karpenter.azure.com", "aksnodeclasses", "AKSNodeClass"),
+    ("karpenter.k8s.gcp", "gcenodeclasses", "GCENodeClass"),
     ("eks.amazonaws.com", "nodeclasses", "NodeClass"),
+)
+
+#: The provider that owns each group of NodeClass.
+KARPENTER_PROVIDERS: dict[str, str] = {
+    "karpenter.k8s.aws": "aws",
+    "karpenter.azure.com": "azure",
+    "karpenter.k8s.gcp": "gcp",
+    "eks.amazonaws.com": "eks_auto",
+}
+
+#: The provider that owns each kind of NodeClass.
+NODE_CLASS_PROVIDERS: dict[str, str] = {
+    "EC2NodeClass": "aws",
+    "AKSNodeClass": "azure",
+    "GCENodeClass": "gcp",
+}
+
+#: The kinds of the contract that are a NodeClass.
+NODE_CLASS_KINDS: frozenset[str] = frozenset(
+    {"NodeClass", "EC2NodeClass", "AKSNodeClass", "GCENodeClass"}
 )
 
 #: The group and the plural of the ComputeClass of GKE.
@@ -239,11 +263,13 @@ def collect_karpenter(reader: ClusterReader) -> dict[str, Any]:
     """The Karpenter objects of the cluster.
 
     A CRD the cluster does not serve is an empty list: the rule of the
-    chart leaves the absent group inert, and the same happens here.
+    chart leaves the absent group inert, and the same happens here. The
+    payload carries only the objects - the state of the collector
+    travels with the heartbeat.
     """
     groups = reader.api_groups()
     items: list[dict[str, Any]] = []
-    installed = False
+    served = _served_node_class_groups(groups)
 
     for group, plural, kind in KARPENTER_RESOURCES:
         api_group = groups.get(group)
@@ -253,19 +279,81 @@ def collect_karpenter(reader: ClusterReader) -> dict[str, Any]:
             objects = reader.list_custom(group, api_group.preferred, plural)
         except ResourceNotFoundError:
             continue
-        installed = True
         for obj in objects:
-            items.append(_karpenter_item(obj, kind))
+            items.append(
+                _karpenter_item(obj, kind, group, _provider_of(obj, group, served))
+            )
 
-    return {"installed": installed, "items": items}
+    return {"items": items}
 
 
-def _karpenter_item(obj: dict[str, Any], kind: str) -> dict[str, Any]:
-    """One Karpenter object, in the shape of the wire contract."""
+def _served_node_class_groups(groups: dict[str, Any]) -> tuple[str, ...]:
+    """The groups of NodeClass the cluster serves, in the declared order."""
+    return tuple(
+        group
+        for group, _, kind in KARPENTER_RESOURCES
+        if kind in NODE_CLASS_KINDS and group in groups
+    )
+
+
+def _provider_of(
+    obj: dict[str, Any],
+    api_group: str,
+    served: tuple[str, ...],
+) -> str | None:
+    """The provider that owns a Karpenter object.
+
+    A NodeClass belongs to the cloud of its own group. A NodePool or a
+    NodeClaim belongs to the cloud of the NodeClass the cluster serves:
+    the provider does not come from a label. The kind of NodeClass the
+    object declares breaks the tie when the cluster serves more than
+    one. When the cluster serves none, the provider stays None - the
+    field is optional and a guess is worse than an absence.
+    """
+    provider = KARPENTER_PROVIDERS.get(api_group)
+    if provider is not None:
+        return provider
+
+    declared = NODE_CLASS_PROVIDERS.get(_node_class_kind(obj) or "")
+    if declared is not None:
+        return declared
+
+    for group in served:
+        provider = KARPENTER_PROVIDERS.get(group)
+        if provider is not None:
+            return provider
+    return None
+
+
+def _node_class_kind(obj: dict[str, Any]) -> str | None:
+    """The kind of NodeClass the object references, when it declares one."""
+    spec = obj.get("spec") or {}
+    template = spec.get("template") or {}
+    template_spec = template.get("spec") or {}
+    reference: dict[str, Any] = (
+        template_spec.get("nodeClassRef") or spec.get("nodeClassRef") or {}
+    )
+    kind = reference.get("kind")
+    return str(kind) if kind else None
+
+
+def _karpenter_item(
+    obj: dict[str, Any],
+    kind: str,
+    api_group: str,
+    provider: str | None,
+) -> dict[str, Any]:
+    """One Karpenter object, in the shape of the wire contract.
+
+    The group and the provider travel with the object: the backend never
+    guesses which cloud owns it.
+    """
     found = karpenter_rules.requirements(obj)
     item: dict[str, Any] = {
         "name": _name(obj),
         "kind": kind,
+        "api_group": api_group,
+        "provider": provider,
         "capacity_type": karpenter_rules.capacity_type(found),
         "instance_types": karpenter_rules.instance_types(found),
         "zones": karpenter_rules.zones(found),
@@ -273,7 +361,7 @@ def _karpenter_item(obj: dict[str, Any], kind: str) -> dict[str, Any]:
         "max_size": None,
         "ready": None,
     }
-    if kind == "NodeClass":
+    if kind in NODE_CLASS_KINDS:
         item["instance_types"] = karpenter_rules.nodeclass_instance_types(obj)
     if kind == "NodeClaim":
         item["ready"] = karpenter_rules.nodeclaim_ready(obj)
@@ -281,19 +369,23 @@ def _karpenter_item(obj: dict[str, Any], kind: str) -> dict[str, Any]:
 
 
 def collect_compute_classes(reader: ClusterReader) -> dict[str, Any]:
-    """The ComputeClass objects of the cluster, counted by object."""
+    """The ComputeClass objects of the cluster.
+
+    The GKE publishes no field that says which ComputeClass is the default
+    one, so the default stays unknown: it is never guessed.
+    """
     groups = reader.api_groups()
     api_group = groups.get(COMPUTE_CLASS_GROUP)
     if api_group is None:
-        return {"installed": False, "count": 0, "items": []}
+        return {"items": []}
     try:
         objects = reader.list_custom(
             COMPUTE_CLASS_GROUP, api_group.preferred, COMPUTE_CLASS_PLURAL
         )
     except ResourceNotFoundError:
-        return {"installed": False, "count": 0, "items": []}
-    items = [{"name": _name(obj)} for obj in objects]
-    return {"installed": True, "count": len(items), "items": items}
+        return {"items": []}
+    items = [{"name": _name(obj), "default": None} for obj in objects]
+    return {"items": items}
 
 
 def collect_addons(reader: ClusterReader) -> dict[str, Any]:
@@ -358,7 +450,10 @@ __all__ = [
     "COMPUTE_CLASS_GROUP",
     "COMPUTE_CLASS_PLURAL",
     "DETECTED_ADDONS",
+    "KARPENTER_PROVIDERS",
     "KARPENTER_RESOURCES",
+    "NODE_CLASS_KINDS",
+    "NODE_CLASS_PROVIDERS",
     "STATUS_INSTALLED",
     "collect_addons",
     "collect_compute_classes",
