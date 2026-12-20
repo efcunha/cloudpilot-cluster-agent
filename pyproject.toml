@@ -53,3 +53,8 @@ strict = true
 warn_unreachable = true
 mypy_path = "."
 packages = ["cloudpilot_cluster_agent"]
+
+[[tool.mypy.overrides]]
+# The Kubernetes client ships no type information.
+module = ["kubernetes.*"]
+ignore_missing_imports = true

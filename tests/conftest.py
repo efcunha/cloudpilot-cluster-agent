@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from cloudpilot_cluster_agent.cluster import ApiGroup, ResourceNotFound
+from cloudpilot_cluster_agent.cluster import ApiGroup, ResourceNotFoundError
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -74,7 +74,7 @@ class FixtureCluster:
         """The objects of a custom resource, by group and plural."""
         key = CUSTOM_RESOURCES.get(plural)
         if key is None or group not in self._groups:
-            raise ResourceNotFound(f"{group}/{plural} is not served")
+            raise ResourceNotFoundError(f"{group}/{plural} is not served")
         value: Any = self._data
         for part in key.split("."):
             value = value[part]

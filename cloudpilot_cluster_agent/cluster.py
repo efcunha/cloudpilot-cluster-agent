@@ -33,7 +33,7 @@ METRICS_GROUP = "metrics.k8s.io"
 METRICS_VERSION = "v1beta1"
 
 
-class ResourceNotFound(Exception):
+class ResourceNotFoundError(Exception):
     """The API server does not serve the resource that was asked for."""
 
 
@@ -176,7 +176,7 @@ class KubernetesClusterReader:
             )
         except ApiException as error:
             if error.status == 404:
-                raise ResourceNotFound("autoscaling.k8s.io/v1 is not served") from error
+                raise ResourceNotFoundError("autoscaling.k8s.io/v1 is not served") from error
             raise
         return [dict(item) for item in response.get("items", [])]
 
@@ -204,7 +204,7 @@ class KubernetesClusterReader:
             )
         except ApiException as error:
             if error.status == 404:
-                raise ResourceNotFound(f"{group}/{plural} is not served") from error
+                raise ResourceNotFoundError(f"{group}/{plural} is not served") from error
             raise
         return [dict(item) for item in response.get("items", [])]
 
@@ -230,5 +230,5 @@ __all__ = [
     "ApiGroup",
     "ClusterReader",
     "KubernetesClusterReader",
-    "ResourceNotFound",
+    "ResourceNotFoundError",
 ]

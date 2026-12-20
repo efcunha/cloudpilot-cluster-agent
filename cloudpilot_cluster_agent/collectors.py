@@ -19,7 +19,7 @@ from __future__ import annotations
 from typing import Any
 
 from cloudpilot_cluster_agent import karpenter as karpenter_rules
-from cloudpilot_cluster_agent.cluster import ClusterReader, ResourceNotFound
+from cloudpilot_cluster_agent.cluster import ClusterReader, ResourceNotFoundError
 from cloudpilot_cluster_agent.goldilocks import GOLDILOCKS_NAMESPACE_LABEL, detect_source
 from cloudpilot_cluster_agent.governance import filter_governance_labels
 from cloudpilot_cluster_agent.pools import resolve_capacity_type, resolve_node_pool
@@ -95,7 +95,11 @@ def collect_pods(reader: ClusterReader) -> dict[str, Any]:
         metadata = _metadata(pod)
         spec = pod.get("spec") or {}
         status = pod.get("status") or {}
-        owners = [owner for owner in metadata.get("ownerReferences") or [] if isinstance(owner, dict)]
+        owners = [
+            owner
+            for owner in metadata.get("ownerReferences") or []
+            if isinstance(owner, dict)
+        ]
         owner = owners[0] if owners else None
         containers: list[dict[str, Any]] = []
         for container in spec.get("containers") or []:
@@ -247,7 +251,7 @@ def collect_karpenter(reader: ClusterReader) -> dict[str, Any]:
             continue
         try:
             objects = reader.list_custom(group, api_group.preferred, plural)
-        except ResourceNotFound:
+        except ResourceNotFoundError:
             continue
         installed = True
         for obj in objects:
@@ -283,8 +287,10 @@ def collect_compute_classes(reader: ClusterReader) -> dict[str, Any]:
     if api_group is None:
         return {"installed": False, "count": 0, "items": []}
     try:
-        objects = reader.list_custom(COMPUTE_CLASS_GROUP, api_group.preferred, COMPUTE_CLASS_PLURAL)
-    except ResourceNotFound:
+        objects = reader.list_custom(
+            COMPUTE_CLASS_GROUP, api_group.preferred, COMPUTE_CLASS_PLURAL
+        )
+    except ResourceNotFoundError:
         return {"installed": False, "count": 0, "items": []}
     items = [{"name": _name(obj)} for obj in objects]
     return {"installed": True, "count": len(items), "items": items}
