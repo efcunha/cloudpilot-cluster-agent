@@ -102,9 +102,16 @@ jobs:
         with:
           fetch-depth: 0
       - name: Gitleaks over the whole history
-        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
-        with:
-          args: detect --source . --redact --no-banner --verbose --log-opts="--all"
+        # The pinned gitleaks-action (v2.3.9) declares NO input, and its code refuses to scan a
+        # pull request without a GITHUB_TOKEN it cannot receive ("GITHUB_TOKEN is now required to
+        # scan pull requests"); the args it documents are ignored as an unexpected input. The
+        # official scanner image is used instead, pinned by digest, and it really walks the whole
+        # history (the checkout above is fetch-depth: 0).
+        run: |
+          docker run --rm \
+            -v "$PWD:/repo" \
+            zricethezav/gitleaks@sha256:cdbb7c955abce02001a9f6c9f602fb195b7fadc1e812065883f695d1eeaba854 \
+            detect --source /repo --redact --no-banner --verbose --log-opts="--all"
       - name: The resolved dependencies of the agent
         # The editable install of the agent itself is not a dependency of PyPI.
         run: python -m pip freeze | grep -v "^-e" > requirements.txt
