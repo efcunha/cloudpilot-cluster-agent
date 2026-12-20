@@ -71,7 +71,7 @@ jobs:
             --set cluster.id=cluster-demo \
             --set cloudpilot.url=https://cloudpilot.example \
             --set credential.existingSecret=cloudpilot-agent-credential \
-            > rendered.yaml
+            > "$RUNNER_TEMP/rendered"
           helm template cloudpilot-cluster-agent charts/cloudpilot-cluster-agent \
             --namespace cloudpilot-system \
             --set image.digest=sha256:1111111111111111111111111111111111111111111111111111111111111111 \
@@ -82,15 +82,14 @@ jobs:
             --set proxy.httpsProxy=http://proxy.internal:3128 \
             --set tls.caSecret=cloudpilot-ca \
             --set networkPolicy.enabled=true \
-            > rendered-proxy.yaml
+            > "$RUNNER_TEMP/rendered-proxy"
       - name: Kubeconform
         run: |
           docker run --rm \
-            -v "$PWD/rendered.yaml:/work/rendered.yaml:ro" \
-            -v "$PWD/rendered-proxy.yaml:/work/rendered-proxy.yaml:ro" \
+            -v "$RUNNER_TEMP:/work:ro" \
             ghcr.io/yannh/kubeconform:v0.6.7 \
             -strict -summary -kubernetes-version 1.31.0 \
-            /work/rendered.yaml /work/rendered-proxy.yaml
+            /work/rendered /work/rendered-proxy
 
   security:
     name: Gitleaks, osv-scanner and trivy
