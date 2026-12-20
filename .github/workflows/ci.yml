@@ -106,7 +106,8 @@ jobs:
         with:
           args: detect --source . --redact --no-banner --verbose --log-opts="--all"
       - name: The resolved dependencies of the agent
-        run: python -m pip freeze > requirements.txt
+        # The editable install of the agent itself is not a dependency of PyPI.
+        run: python -m pip freeze | grep -v "^-e" > requirements.txt
       - name: osv-scanner
         uses: google/osv-scanner-action@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
         with:
