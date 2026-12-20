@@ -11,4 +11,4 @@ from __future__ import annotations
 __all__ = ["__version__"]
 
 #: Version of the agent, reported on every payload and heartbeat.
-__version__ = "0.1.0"
+__version__ = "0.1.1"

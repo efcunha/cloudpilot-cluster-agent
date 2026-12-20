@@ -44,6 +44,12 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Log in to the registry (helm)
+        # The helm OCI client keeps its own credential store: the docker
+        # login of the step above does not authenticate it.
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io \
+            --username "${{ github.actor }}" --password-stdin
       - name: Build the image and push it by digest
         id: build
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
@@ -84,8 +90,11 @@ jobs:
       - name: Package and push the chart
         id: chart
         run: |
-          helm package charts/cloudpilot-cluster-agent --destination dist
-          helm push dist/cloudpilot-cluster-agent-${{ github.ref_name }}.tgz oci://ghcr.io/efcunha/charts | tee push.log
+          # The chart version is the tag without the "v" prefix: the package
+          # file is named after the chart version, not after the tag.
+          version="${GITHUB_REF_NAME#v}"
+          helm package charts/cloudpilot-cluster-agent --version "$version" --destination dist
+          helm push "dist/cloudpilot-cluster-agent-$version.tgz" oci://ghcr.io/efcunha/charts | tee push.log
           digest=$(grep -o 'sha256:[0-9a-f]\{64\}' push.log | head -n 1)
           echo "digest=$digest" >> $GITHUB_OUTPUT
       - name: Sign the chart (keyless)
