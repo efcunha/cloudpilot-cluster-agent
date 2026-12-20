@@ -148,9 +148,14 @@ jobs:
           build-args: |
             SOURCE_DATE_EPOCH=0
       - name: Trivy over the image
-        uses: aquasecurity/trivy-action@b6643a29fecd7f34b3597bc6acb0a98b03d33ff8 # v0.33.1
-        with:
-          image-ref: cloudpilot-cluster-agent:ci
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
-          exit-code: "1"
+        # The composite action builds the binary from the trivy repository, and its own
+        # "setup-trivy" step failed here while fetching it. The official scanner image is
+        # used instead, pinned by digest like every other tool of this workflow; the docker
+        # socket is mounted because the image built above lives in the runner's daemon.
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" \
+            aquasec/trivy@sha256:665030f4d33a82c1e8d9d5e0453365842236723c1ee5cc3becca698268e66a56 \
+            image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 \
+            cloudpilot-cluster-agent:ci
