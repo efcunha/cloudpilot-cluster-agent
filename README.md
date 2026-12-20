@@ -47,7 +47,7 @@ The rules of the matrix:
 
 ``bash
 helm install cloudpilot-cluster-agent oci://ghcr.io/efcunha/charts/cloudpilot-cluster-agent \
-  --version 0.1.2 \
+  --version 0.1.3 \
   --namespace cloudpilot-system --create-namespace \
   --set image.digest=sha256:<digest> \
   --set cluster.id=<the id of the cluster> \
