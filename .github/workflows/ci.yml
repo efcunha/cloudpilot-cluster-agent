@@ -109,9 +109,15 @@ jobs:
         # The editable install of the agent itself is not a dependency of PyPI.
         run: python -m pip freeze | grep -v "^-e" > requirements.txt
       - name: osv-scanner
-        uses: google/osv-scanner-action@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
-        with:
-          scan-args: "-r ."
+        # The upstream action google/osv-scanner-action ships an action.yml WITHOUT a top level
+        # "runs:" section (v2.8.0 and v2.7.1 alike), so GitHub refuses to load it:
+        # "Top level 'runs:' section is required". The official scanner image is used instead,
+        # pinned by digest like every other tool of this workflow.
+        run: |
+          docker run --rm \
+            -v "$PWD:/src:ro" \
+            ghcr.io/google/osv-scanner@sha256:ac5adadd5ad1bedcb2b09b68f7955084237754dbcc2cb77220fdb05d3d71cb7e \
+            scan source -r /src
       - name: Set up buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
       - name: Build the image
