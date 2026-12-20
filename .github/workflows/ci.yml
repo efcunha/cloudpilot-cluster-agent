@@ -113,8 +113,15 @@ jobs:
             zricethezav/gitleaks@sha256:cdbb7c955abce02001a9f6c9f602fb195b7fadc1e812065883f695d1eeaba854 \
             detect --source /repo --redact --no-banner --verbose --log-opts="--all"
       - name: The resolved dependencies of the agent
-        # The editable install of the agent itself is not a dependency of PyPI.
-        run: python -m pip freeze | grep -v "^-e" > requirements.txt
+        # The freeze has to happen in an environment that HAS the agent's dependencies: freezing
+        # the runner's own Python scans the runner image (twisted, python-apt, setuptools) and
+        # says nothing about the agent.
+        run: |
+          python -m venv "$RUNNER_TEMP/agentenv"
+          "$RUNNER_TEMP/agentenv/bin/python" -m pip install --disable-pip-version-check --quiet .
+          "$RUNNER_TEMP/agentenv/bin/python" -m pip list --format=freeze \
+            | grep -v "^cloudpilot-cluster-agent" > "$RUNNER_TEMP/requirements.txt"
+          cat "$RUNNER_TEMP/requirements.txt"
       - name: osv-scanner
         # The upstream action google/osv-scanner-action ships an action.yml WITHOUT a top level
         # "runs:" section (v2.8.0 and v2.7.1 alike), so GitHub refuses to load it:
@@ -122,7 +129,7 @@ jobs:
         # pinned by digest like every other tool of this workflow.
         run: |
           docker run --rm \
-            -v "$PWD:/src:ro" \
+            -v "$RUNNER_TEMP:/src:ro" \
             ghcr.io/google/osv-scanner@sha256:ac5adadd5ad1bedcb2b09b68f7955084237754dbcc2cb77220fdb05d3d71cb7e \
             scan source -r /src
       - name: Set up buildx
