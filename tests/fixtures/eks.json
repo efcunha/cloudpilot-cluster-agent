@@ -50,6 +50,25 @@
       "preferred": "v1"
     }
   ],
+  "api_resources": {
+    "autoscaling.k8s.io/v1": [
+      "VerticalPodAutoscaler"
+    ],
+    "eks.amazonaws.com/v1": [
+      "NodeClass"
+    ],
+    "karpenter.k8s.aws/v1beta1": [
+      "EC2NodeClass"
+    ],
+    "karpenter.sh/v1": [
+      "NodePool",
+      "NodeClaim"
+    ],
+    "metrics.k8s.io/v1beta1": [
+      "NodeMetrics",
+      "PodMetrics"
+    ]
+  },
   "nodes": [
     {
       "metadata": {

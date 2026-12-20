@@ -70,6 +70,13 @@ class FixtureCluster:
         """The API groups the server serves, as ``/apis`` answers."""
         return dict(self._groups)
 
+    def api_resource_kinds(self, group: str, version: str) -> tuple[str, ...]:
+        """The kinds the group serves in that version, as the discovery answers."""
+        if group not in self._groups:
+            raise ResourceNotFoundError(f"{group}/{version} is not served")
+        kinds = (self._data.get("api_resources") or {}).get(f"{group}/{version}", [])
+        return tuple(str(kind) for kind in kinds)
+
     def list_custom(self, group: str, version: str, plural: str) -> list[dict[str, Any]]:
         """The objects of a custom resource, by group and plural."""
         key = CUSTOM_RESOURCES.get(plural)

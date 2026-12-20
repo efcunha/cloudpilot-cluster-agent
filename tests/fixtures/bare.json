@@ -15,6 +15,7 @@
       "preferred": "v1"
     }
   ],
+  "api_resources": {},
   "nodes": [
     {
       "metadata": {

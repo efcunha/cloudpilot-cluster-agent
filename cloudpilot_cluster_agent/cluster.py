@@ -70,6 +70,9 @@ class ClusterReader(Protocol):
     def api_groups(self) -> dict[str, ApiGroup]:
         """The API groups the server serves."""
 
+    def api_resource_kinds(self, group: str, version: str) -> tuple[str, ...]:
+        """The kinds the group serves in that version."""
+
     def list_custom(self, group: str, version: str, plural: str) -> list[dict[str, Any]]:
         """The objects of a custom resource."""
 
@@ -193,6 +196,26 @@ class KubernetesClusterReader:
                 preferred=preferred,
             )
         return groups
+
+    def api_resource_kinds(self, group: str, version: str) -> tuple[str, ...]:
+        """The kinds the group serves in that version.
+
+        The resource list of the group is the only proof of which kinds the
+        cluster serves: the group alone does not say that the add-on is
+        there.
+        """
+        try:
+            response = self._custom.get_api_resources(group, version)
+        except ApiException as error:
+            if error.status == 404:
+                raise ResourceNotFoundError(f"{group}/{version} is not served") from error
+            raise
+        kinds: list[str] = []
+        for resource in response.resources or []:
+            kind = str(resource.kind or "")
+            if kind and kind not in kinds:
+                kinds.append(kind)
+        return tuple(kinds)
 
     def list_custom(self, group: str, version: str, plural: str) -> list[dict[str, Any]]:
         """The objects of a custom resource."""

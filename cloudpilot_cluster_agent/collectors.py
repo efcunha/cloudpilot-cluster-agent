@@ -71,6 +71,16 @@ DETECTED_ADDONS: tuple[tuple[str, str], ...] = (
     ("eks-auto-mode", "eks.amazonaws.com"),
 )
 
+#: The kinds each detected add-on needs in its group. They are the kinds
+#: the add-on detector of the product declares: the group proves that the
+#: add-on is there, the kinds say what it serves.
+ADDON_REQUIRED_KINDS: dict[str, tuple[str, ...]] = {
+    "vpa": ("VerticalPodAutoscaler",),
+    "karpenter": ("NodePool", "NodeClaim"),
+    "metrics-server": ("PodMetrics", "NodeMetrics"),
+    "eks-auto-mode": ("NodeClass",),
+}
+
 #: The status of an add-on that is present.
 STATUS_INSTALLED = "installed"
 
@@ -389,7 +399,14 @@ def collect_compute_classes(reader: ClusterReader) -> dict[str, Any]:
 
 
 def collect_addons(reader: ClusterReader) -> dict[str, Any]:
-    """The add-ons the agent detects in the cluster."""
+    """The add-ons the agent detects in the cluster.
+
+    The API versions are a map (`{kind: "group/version"}`) - the shape
+    the add-on detector of the product writes. The keys are the kinds the
+    cluster **serves** (the resource list of the group says so), never a
+    list invented here: a group that is served but does not serve the kinds
+    of the add-on does not prove that the add-on is there.
+    """
     groups = reader.api_groups()
     items: list[dict[str, Any]] = []
 
@@ -397,12 +414,22 @@ def collect_addons(reader: ClusterReader) -> dict[str, Any]:
         api_group = groups.get(group)
         if api_group is None:
             continue
+        kinds = _served_kinds(reader, group, api_group.preferred)
+        present = [
+            kind
+            for kind in ADDON_REQUIRED_KINDS.get(name, ())
+            if _serves_kind(kinds, kind)
+        ]
+        if not present:
+            continue
         items.append(
             {
                 "name": name,
                 "version": api_group.preferred,
                 "status": STATUS_INSTALLED,
-                "api_versions": [f"{group}/{version}" for version in api_group.versions],
+                "api_versions": dict.fromkeys(
+                    present, f"{group}/{api_group.preferred}"
+                ),
             }
         )
 
@@ -412,11 +439,25 @@ def collect_addons(reader: ClusterReader) -> dict[str, Any]:
                 "name": "goldilocks",
                 "version": None,
                 "status": STATUS_INSTALLED,
-                "api_versions": [],
+                "api_versions": {},
             }
         )
 
     return {"items": items}
+
+
+def _served_kinds(reader: ClusterReader, group: str, version: str) -> tuple[str, ...]:
+    """The kinds the group serves in that version, or none when it is not served."""
+    try:
+        return reader.api_resource_kinds(group, version)
+    except ResourceNotFoundError:
+        return ()
+
+
+def _serves_kind(kinds: tuple[str, ...], kind: str) -> bool:
+    """Whether the cluster serves the kind."""
+    target = kind.lower()
+    return any(served.lower() == target for served in kinds)
 
 
 def _goldilocks_enabled(reader: ClusterReader) -> bool:
@@ -446,6 +487,7 @@ COLLECTORS = {
 
 
 __all__ = [
+    "ADDON_REQUIRED_KINDS",
     "COLLECTORS",
     "COMPUTE_CLASS_GROUP",
     "COMPUTE_CLASS_PLURAL",

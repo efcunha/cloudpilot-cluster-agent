@@ -62,7 +62,27 @@ def test_the_addons_are_detected(eks_cluster) -> None:
     assert "goldilocks" in items
     assert "metrics-server" in items
     assert items["vpa"]["status"] == "installed"
-    assert items["vpa"]["api_versions"] == ["autoscaling.k8s.io/v1"]
+    assert items["vpa"]["api_versions"] == {"VerticalPodAutoscaler": "autoscaling.k8s.io/v1"}
+    assert items["karpenter"]["api_versions"] == {
+        "NodePool": "karpenter.sh/v1",
+        "NodeClaim": "karpenter.sh/v1",
+    }
+    assert items["metrics-server"]["api_versions"] == {
+        "NodeMetrics": "metrics.k8s.io/v1beta1",
+        "PodMetrics": "metrics.k8s.io/v1beta1",
+    }
+    assert items["goldilocks"]["api_versions"] == {}
+
+
+def test_an_addon_without_its_kinds_is_not_reported(eks_cluster, monkeypatch) -> None:
+    """A group that does not serve the kinds of the add-on does not prove it."""
+    monkeypatch.setattr(eks_cluster, "api_resource_kinds", lambda group, version: ())
+
+    items = {item["name"]: item for item in collect_addons(eks_cluster)["items"]}
+
+    assert "vpa" not in items
+    assert "karpenter" not in items
+    assert "metrics-server" not in items
 
 
 def test_a_cluster_without_the_addons_reports_only_what_it_serves(bare_cluster) -> None:

@@ -50,6 +50,25 @@
       "preferred": "v1"
     }
   ],
+  "api_resources": {
+    "autoscaling.k8s.io/v1": [
+      "VerticalPodAutoscaler"
+    ],
+    "cloud.google.com/v1": [
+      "ComputeClass"
+    ],
+    "karpenter.k8s.gcp/v1alpha1": [
+      "GCENodeClass"
+    ],
+    "karpenter.sh/v1": [
+      "NodePool",
+      "NodeClaim"
+    ],
+    "metrics.k8s.io/v1beta1": [
+      "NodeMetrics",
+      "PodMetrics"
+    ]
+  },
   "nodes": [
     {
       "metadata": {

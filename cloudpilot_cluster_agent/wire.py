@@ -56,6 +56,12 @@ AgentKind = Literal[
     "compute_classes",
 ]
 
+#: The states an add-on may have. They are the vocabulary the product
+#: already consumes (`AddonStatusValue` of the cluster management
+#: surface): a free string here would break the reading of the add-ons
+#: of the cluster.
+AddonStatus = Literal["installed", "degraded", "absent", "unknown_rbac"]
+
 #: How far in the future an `observed_at` may be. A clock that drifted
 #: ahead would otherwise pin the snapshot in the future forever.
 MAX_OBSERVED_AT_FUTURE = timedelta(minutes=5)
@@ -339,12 +345,18 @@ class VpaItem(_Wire):
 
 
 class AddonItem(_Wire):
-    """One add-on detected in the cluster."""
+    """One add-on detected in the cluster.
 
-    name: str = Field(min_length=1, max_length=100)
+    The status is the vocabulary the product already consumes and the API
+    versions are a map (`{kind: "group/version"}`) — the same shape the
+    add-on detector writes. A free string or a list here would break the
+    reading of the add-ons of the cluster.
+    """
+
+    name: str = Field(min_length=1, max_length=50)
     version: str | None = Field(default=None, max_length=100)
-    status: str = Field(min_length=1, max_length=20)
-    api_versions: list[str] = Field(default_factory=list, max_length=32)
+    status: AddonStatus
+    api_versions: dict[str, str] = Field(default_factory=dict, max_length=32)
 
 
 class ComputeClassItem(_Wire):
@@ -375,8 +387,25 @@ class PodsData(_Wire):
     items: list[PodItem] = Field(default_factory=list, max_length=MAX_ITEMS["pods"])
 
 
-class UsageData(_Wire):
-    """The usage of the cluster.
+class UsageNodesData(_Wire):
+    """The usage of the nodes of the cluster.
+
+    `available=False` means the cluster has no `metrics-server`: the
+    backend records `NOT_EVALUATED` and **never** turns the absence into
+    a zero.
+
+    The ceiling is the one of `MAX_ITEMS["usage_nodes"]` (5000): a node
+    is heavier than a pod, and the limit of the pods (20000) does not fit
+    it.
+    """
+
+    available: bool = False
+    window_seconds: int = Field(ge=0, le=86400)
+    items: list[UsageItem] = Field(default_factory=list, max_length=MAX_ITEMS["usage_nodes"])
+
+
+class UsagePodsData(_Wire):
+    """The usage of the pods of the cluster.
 
     `available=False` means the cluster has no `metrics-server`: the
     backend records `NOT_EVALUATED` and **never** turns the absence into
@@ -385,7 +414,7 @@ class UsageData(_Wire):
 
     available: bool = False
     window_seconds: int = Field(ge=0, le=86400)
-    items: list[UsageItem] = Field(default_factory=list, max_length=20000)
+    items: list[UsageItem] = Field(default_factory=list, max_length=MAX_ITEMS["usage_pods"])
 
 
 class NamespacesData(_Wire):
@@ -441,14 +470,14 @@ class UsageNodesPayload(AgentPayloadBase):
     """Envelope of the `usage_nodes` collection."""
 
     kind: Literal["usage_nodes"]
-    data: UsageData
+    data: UsageNodesData
 
 
 class UsagePodsPayload(AgentPayloadBase):
     """Envelope of the `usage_pods` collection."""
 
     kind: Literal["usage_pods"]
-    data: UsageData
+    data: UsagePodsData
 
 
 class NamespacesPayload(AgentPayloadBase):
