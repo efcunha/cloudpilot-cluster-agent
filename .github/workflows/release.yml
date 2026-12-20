@@ -50,6 +50,11 @@ jobs:
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io \
             --username "${{ github.actor }}" --password-stdin
+      - name: The epoch of the build
+        id: epoch
+        # SOURCE_DATE_EPOCH is a Unix timestamp: the date of the commit is the
+        # only value that makes the build of the same commit reproducible.
+        run: echo "epoch=$(git log -1 --format=%ct)" >> $GITHUB_OUTPUT
       - name: Build the image and push it by digest
         id: build
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
@@ -58,7 +63,7 @@ jobs:
           file: Containerfile
           provenance: false
           build-args: |
-            SOURCE_DATE_EPOCH=${{ github.event.repository.pushed_at }}
+            SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.epoch }}
           outputs: type=image,name=ghcr.io/${{ github.repository }},push-by-digest=true,name-canonical=true,push=true
       - name: Publish the tag
         run: |
@@ -86,7 +91,14 @@ jobs:
       - name: Sign the image (keyless)
         run: cosign sign --yes ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}
       - name: Verify the image
-        run: cosign verify ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}
+        # In keyless mode the cosign refuses to verify without the identity
+        # of the certificate and the issuer of the token: the identity is the
+        # workflow that signed, in this repository, by a tag.
+        run: |
+          cosign verify \
+            --certificate-identity-regexp '^https://github\.com/efcunha/cloudpilot-cluster-agent/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' \
+            --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
+            ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}
       - name: Package and push the chart
         id: chart
         run: |
@@ -100,4 +112,8 @@ jobs:
       - name: Sign the chart (keyless)
         run: cosign sign --yes ghcr.io/efcunha/charts/cloudpilot-cluster-agent@${{ steps.chart.outputs.digest }}
       - name: Verify the chart
-        run: cosign verify ghcr.io/efcunha/charts/cloudpilot-cluster-agent@${{ steps.chart.outputs.digest }}
+        run: |
+          cosign verify \
+            --certificate-identity-regexp '^https://github\.com/efcunha/cloudpilot-cluster-agent/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' \
+            --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
+            ghcr.io/efcunha/charts/cloudpilot-cluster-agent@${{ steps.chart.outputs.digest }}

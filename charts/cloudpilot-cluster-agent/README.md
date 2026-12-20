@@ -36,7 +36,7 @@ agent belongs to the CloudPilot UI and is mounted as a file
 
 ``bash
 helm install cloudpilot-cluster-agent oci://ghcr.io/efcunha/charts/cloudpilot-cluster-agent \\
-  --version 0.1.1 \\
+  --version 0.1.2 \\
   --namespace cloudpilot-system --create-namespace \\
   --set image.digest=sha256:<digest> \\
   --set cluster.id=<the id of the cluster> \\
