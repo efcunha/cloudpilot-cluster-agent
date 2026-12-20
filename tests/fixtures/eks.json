@@ -258,10 +258,46 @@
           "name": "api-7d9f-abc",
           "namespace": "prod"
         },
-        "usage": {
-          "cpu": "50m",
-          "memory": "104857600Ki"
-        }
+        "windowSeconds": 30,
+        "containers": [
+          {
+            "name": "api",
+            "usage": {
+              "cpu": "30m",
+              "memory": "52428800Ki"
+            }
+          },
+          {
+            "name": "istio-proxy",
+            "usage": {
+              "cpu": "20m",
+              "memory": "52428800Ki"
+            }
+          }
+        ]
+      },
+      {
+        "metadata": {
+          "name": "worker-0",
+          "namespace": "batch"
+        },
+        "windowSeconds": 30,
+        "containers": [
+          {
+            "name": "worker",
+            "usage": {
+              "cpu": "120m",
+              "memory": "64Mi"
+            }
+          },
+          {
+            "name": "sidecar",
+            "usage": {
+              "cpu": "30m",
+              "memory": "16Mi"
+            }
+          }
+        ]
       }
     ]
   },
