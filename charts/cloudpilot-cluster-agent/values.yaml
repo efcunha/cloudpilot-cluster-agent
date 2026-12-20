@@ -1,0 +1,69 @@
+# The values of the chart of the CloudPilot outbound agent.
+#
+# The image is referenced BY DIGEST: a tag can be moved, a digest cannot.
+
+image:
+  repository: ghcr.io/efcunha/cloudpilot-cluster-agent
+  # The digest of the image, with the sha256 prefix. Required.
+  digest: ""
+  pullPolicy: IfNotPresent
+
+nameOverride: ""
+fullnameOverride: ""
+
+cluster:
+  # The id of the cluster as CloudPilot registered it: the ARN in EKS, the
+  # ARM resource id in AKS, the URL of the container API in GKE. The agent
+  # never rebuilds it from the cluster. Required.
+  id: ""
+
+cloudpilot:
+  # The base URL of the CloudPilot API. Required.
+  url: ""
+
+credential:
+  # The Secret that already carries the credential of the agent. The chart
+  # never creates a Secret with a value: the credential belongs to the UI
+  # of CloudPilot. Required.
+  existingSecret: ""
+  # The key of the credential inside the Secret.
+  key: api-key
+
+# Seconds between two collections of the agent. Between 60 and 300.
+interval: 120
+
+proxy:
+  # The outbound proxy of the agent, through HTTPS_PROXY and NO_PROXY.
+  enabled: false
+  httpProxy: ""
+  httpsProxy: ""
+  noProxy: ""
+
+tls:
+  # The Secret that carries the CA of the CloudPilot API, for a private CA.
+  caSecret: ""
+  # The key of the CA inside the Secret.
+  key: ca.crt
+
+health:
+  # The file that carries the health of the agent. The chart probes it with
+  # an exec; the agent listens on no port.
+  file: /tmp/cloudpilot-agent/health
+
+networkPolicy:
+  # An optional NetworkPolicy that allows the egress of HTTPS and of DNS.
+  enabled: false
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

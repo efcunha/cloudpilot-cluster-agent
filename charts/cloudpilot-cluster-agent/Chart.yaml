@@ -1,0 +1,14 @@
+apiVersion: v2
+name: cloudpilot-cluster-agent
+description: "The outbound Kubernetes agent of CloudPilot: it reads the cluster and pushes the inventory to CloudPilot over an outbound connection."
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.27.0-0"
+keywords:
+  - finops
+  - kubernetes
+  - agent
+home: https://github.com/efcunha/cloudpilot-cluster-agent
+sources:
+  - https://github.com/efcunha/cloudpilot-cluster-agent

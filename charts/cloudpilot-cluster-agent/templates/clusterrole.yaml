@@ -1,0 +1,56 @@
+{{/*
+The read-only RBAC of the agent.
+
+The rules are the groups of the reader of CloudPilot, plus the two groups
+the reader does not have and the agent needs: eks.amazonaws.com (the
+NodeClass of the EKS Auto Mode) and cloud.google.com (the ComputeClass of
+GKE). A group the cluster does not serve leaves its rule inert.
+
+The verbs are get, list and watch: the agent never writes in the cluster.
+There is no rule on secrets, on nodes/proxy and on pods/exec.
+*/}}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "cloudpilot-cluster-agent.fullname" . }}
+  labels:
+    {{- include "cloudpilot-cluster-agent.labels" . | nindent 4 }}
+rules:
+  # The inventory of the cluster.
+  - apiGroups: [""]
+    resources: ["nodes", "pods", "namespaces"]
+    verbs: ["get", "list", "watch"]
+  # The workloads of the cluster.
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets"]
+    verbs: ["get", "list", "watch"]
+  # The recommendations of the VPA.
+  - apiGroups: ["autoscaling.k8s.io"]
+    resources: ["verticalpodautoscalers"]
+    verbs: ["get", "list", "watch"]
+  # The usage of the cluster, when the cluster has a metrics API.
+  - apiGroups: ["metrics.k8s.io"]
+    resources: ["nodes", "pods"]
+    verbs: ["get", "list", "watch"]
+  # The Karpenter core.
+  - apiGroups: ["karpenter.sh"]
+    resources: ["nodepools", "nodeclaims", "nodeoverlays"]
+    verbs: ["get", "list", "watch"]
+  # The NodeClass of each provider.
+  - apiGroups: ["karpenter.k8s.aws"]
+    resources: ["ec2nodeclasses"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["karpenter.azure.com"]
+    resources: ["aksnodeclasses"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["karpenter.k8s.gcp"]
+    resources: ["gcenodeclasses"]
+    verbs: ["get", "list", "watch"]
+  # The NodeClass of the EKS Auto Mode: the reader does not have it.
+  - apiGroups: ["eks.amazonaws.com"]
+    resources: ["nodeclasses"]
+    verbs: ["get", "list", "watch"]
+  # The ComputeClass of GKE: the reader does not have it.
+  - apiGroups: ["cloud.google.com"]
+    resources: ["computeclasses"]
+    verbs: ["get", "list", "watch"]
