@@ -1,0 +1,366 @@
+"""The collectors: the reading of the cluster, one function per kind.
+
+Every collector is a **pure** function over the dictionaries the reader
+answers, so the tests feed it a fixed response of a real cloud (EKS, AKS,
+GKE) and the same code runs on the three clouds.
+
+The rules of the matrix:
+
+* a CRD the cluster does not serve is an **empty list** and
+  "installed": false - never an error;
+* a cluster without the metrics API has **no usage**: "available": false
+  and no item - the absence is never turned into a zero;
+* the kinds are independent: the failure of one is reported by the
+  heartbeat, not by the crash of the agent.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from cloudpilot_cluster_agent import karpenter as karpenter_rules
+from cloudpilot_cluster_agent.cluster import ClusterReader, ResourceNotFound
+from cloudpilot_cluster_agent.goldilocks import GOLDILOCKS_NAMESPACE_LABEL, detect_source
+from cloudpilot_cluster_agent.governance import filter_governance_labels
+from cloudpilot_cluster_agent.pools import resolve_capacity_type, resolve_node_pool
+from cloudpilot_cluster_agent.quantities import cpu_millicores, is_memory_quantity, memory_bytes
+
+#: The Karpenter resources the agent reads, with the group that serves them.
+KARPENTER_RESOURCES: tuple[tuple[str, str, str], ...] = (
+    ("karpenter.sh", "nodepools", "NodePool"),
+    ("karpenter.sh", "nodeclaims", "NodeClaim"),
+    ("karpenter.k8s.aws", "ec2nodeclasses", "NodeClass"),
+    ("karpenter.azure.com", "aksnodeclasses", "NodeClass"),
+    ("karpenter.k8s.gcp", "gcenodeclasses", "NodeClass"),
+    ("eks.amazonaws.com", "nodeclasses", "NodeClass"),
+)
+
+#: The group and the plural of the ComputeClass of GKE.
+COMPUTE_CLASS_GROUP = "cloud.google.com"
+COMPUTE_CLASS_PLURAL = "computeclasses"
+
+#: The add-ons the agent detects, and the API group that proves each one.
+DETECTED_ADDONS: tuple[tuple[str, str], ...] = (
+    ("vpa", "autoscaling.k8s.io"),
+    ("karpenter", "karpenter.sh"),
+    ("metrics-server", "metrics.k8s.io"),
+    ("eks-auto-mode", "eks.amazonaws.com"),
+)
+
+#: The status of an add-on that is present.
+STATUS_INSTALLED = "installed"
+
+
+def _metadata(obj: dict[str, Any]) -> dict[str, Any]:
+    """The metadata of an object."""
+    metadata = obj.get("metadata")
+    return metadata if isinstance(metadata, dict) else {}
+
+
+def _name(obj: dict[str, Any]) -> str:
+    """The name of an object."""
+    return str(_metadata(obj).get("name") or "")
+
+
+def collect_nodes(reader: ClusterReader) -> dict[str, Any]:
+    """The nodes of the cluster, with their pool and their capacity."""
+    items: list[dict[str, Any]] = []
+    for node in reader.list_nodes():
+        metadata = _metadata(node)
+        labels = metadata.get("labels") or {}
+        allocatable = (node.get("status") or {}).get("allocatable") or {}
+        pool, pool_source = resolve_node_pool(labels)
+        items.append(
+            {
+                "name": str(metadata.get("name") or ""),
+                "provider_id": (node.get("spec") or {}).get("providerID"),
+                "pool": pool,
+                "pool_source": pool_source,
+                "capacity_type": resolve_capacity_type(labels),
+                "instance_type": labels.get("node.kubernetes.io/instance-type"),
+                "zone": labels.get("topology.kubernetes.io/zone"),
+                "arch": labels.get("kubernetes.io/arch"),
+                "cpu_allocatable_m": cpu_millicores(allocatable.get("cpu")),
+                "memory_allocatable_b": memory_bytes(allocatable.get("memory")),
+                "created_at": metadata.get("creationTimestamp"),
+            }
+        )
+    return {"items": items}
+
+
+def collect_pods(reader: ClusterReader) -> dict[str, Any]:
+    """The pods of the cluster, with their workload and their requests."""
+    items: list[dict[str, Any]] = []
+    for pod in reader.list_pods():
+        metadata = _metadata(pod)
+        spec = pod.get("spec") or {}
+        status = pod.get("status") or {}
+        owners = [owner for owner in metadata.get("ownerReferences") or [] if isinstance(owner, dict)]
+        owner = owners[0] if owners else None
+        containers: list[dict[str, Any]] = []
+        for container in spec.get("containers") or []:
+            resources = container.get("resources") or {}
+            requests = resources.get("requests") or {}
+            limits = resources.get("limits") or {}
+            containers.append(
+                {
+                    "name": str(container.get("name") or ""),
+                    "cpu_request_m": cpu_millicores(requests.get("cpu")),
+                    "cpu_limit_m": cpu_millicores(limits.get("cpu")),
+                    "memory_request_b": memory_bytes(requests.get("memory")),
+                    "memory_limit_b": memory_bytes(limits.get("memory")),
+                }
+            )
+        items.append(
+            {
+                "namespace": str(metadata.get("namespace") or ""),
+                "name": str(metadata.get("name") or ""),
+                "workload_kind": owner.get("kind") if owner else None,
+                "workload_name": owner.get("name") if owner else None,
+                "node": spec.get("nodeName"),
+                "phase": status.get("phase"),
+                "containers": containers,
+                "labels": filter_governance_labels(metadata.get("labels")),
+            }
+        )
+    return {"items": items}
+
+
+def collect_namespaces(reader: ClusterReader) -> dict[str, Any]:
+    """The namespaces of the cluster."""
+    items: list[dict[str, Any]] = []
+    for namespace in reader.list_namespaces():
+        items.append(
+            {
+                "name": _name(namespace),
+                "phase": (namespace.get("status") or {}).get("phase"),
+            }
+        )
+    return {"items": items}
+
+
+def _collect_usage(reader: ClusterReader, kind: str) -> dict[str, Any]:
+    """The usage of the nodes or of the pods."""
+    metrics = reader.list_metrics(kind)
+    if metrics is None:
+        return {"available": False, "window_seconds": 0, "items": []}
+
+    # The metrics API does not say which node a pod runs on: the node comes
+    # from the pod itself.
+    nodes_of_pods: dict[tuple[str, str], str | None] = {}
+    if kind == "pods":
+        for pod in reader.list_pods():
+            metadata = _metadata(pod)
+            key = (str(metadata.get("namespace") or ""), str(metadata.get("name") or ""))
+            nodes_of_pods[key] = (pod.get("spec") or {}).get("nodeName")
+
+    items: list[dict[str, Any]] = []
+    window_seconds = 0
+    for measurement in metrics:
+        metadata = _metadata(measurement)
+        usage = measurement.get("usage") or {}
+        window = measurement.get("windowSeconds")
+        if isinstance(window, int):
+            window_seconds = max(window_seconds, window)
+        name = str(metadata.get("name") or "")
+        namespace = metadata.get("namespace")
+        items.append(
+            {
+                "name": name,
+                "namespace": namespace,
+                "node": name if kind == "nodes" else nodes_of_pods.get((str(namespace), name)),
+                "cpu_usage_m": cpu_millicores(usage.get("cpu")),
+                "memory_usage_b": memory_bytes(usage.get("memory")),
+            }
+        )
+    return {"available": True, "window_seconds": window_seconds, "items": items}
+
+
+def collect_usage_nodes(reader: ClusterReader) -> dict[str, Any]:
+    """The usage of the nodes of the cluster."""
+    return _collect_usage(reader, "nodes")
+
+
+def collect_usage_pods(reader: ClusterReader) -> dict[str, Any]:
+    """The usage of the pods of the cluster."""
+    return _collect_usage(reader, "pods")
+
+
+def collect_vpa(reader: ClusterReader) -> dict[str, Any]:
+    """The vertical pod autoscalers of the cluster and their recommendation."""
+    items: list[dict[str, Any]] = []
+    for vpa in reader.list_vpa():
+        metadata = _metadata(vpa)
+        spec = vpa.get("spec") or {}
+        target = spec.get("targetRef") or {}
+        recommendation = (vpa.get("status") or {}).get("recommendation") or {}
+        lower: float | None = None
+        upper: float | None = None
+        unit: str | None = None
+        for container in recommendation.get("containerRecommendations") or []:
+            if not isinstance(container, dict):
+                continue
+            bound = container.get("upperBound") or container.get("lowerBound")
+            if bound is None:
+                continue
+            resource = "memory" if is_memory_quantity(str(bound)) else "cpu"
+            if unit is None:
+                unit = resource
+            if resource != unit:
+                continue
+            candidate_lower = container.get("lowerBound")
+            candidate_upper = container.get("upperBound")
+            if candidate_lower is not None:
+                value = cpu_millicores(str(candidate_lower))
+                if value is not None and (lower is None or value > lower):
+                    lower = value
+            if candidate_upper is not None:
+                value = cpu_millicores(str(candidate_upper))
+                if value is not None and (upper is None or value > upper):
+                    upper = value
+        items.append(
+            {
+                "namespace": str(metadata.get("namespace") or ""),
+                "target_kind": str(target.get("kind") or ""),
+                "target_name": str(target.get("name") or ""),
+                "lower_recommendation": lower,
+                "upper_recommendation": upper,
+                "unit": unit,
+            }
+        )
+    return {"items": items}
+
+
+def collect_karpenter(reader: ClusterReader) -> dict[str, Any]:
+    """The Karpenter objects of the cluster.
+
+    A CRD the cluster does not serve is an empty list: the rule of the
+    chart leaves the absent group inert, and the same happens here.
+    """
+    groups = reader.api_groups()
+    items: list[dict[str, Any]] = []
+    installed = False
+
+    for group, plural, kind in KARPENTER_RESOURCES:
+        api_group = groups.get(group)
+        if api_group is None:
+            continue
+        try:
+            objects = reader.list_custom(group, api_group.preferred, plural)
+        except ResourceNotFound:
+            continue
+        installed = True
+        for obj in objects:
+            items.append(_karpenter_item(obj, kind))
+
+    return {"installed": installed, "items": items}
+
+
+def _karpenter_item(obj: dict[str, Any], kind: str) -> dict[str, Any]:
+    """One Karpenter object, in the shape of the wire contract."""
+    found = karpenter_rules.requirements(obj)
+    item: dict[str, Any] = {
+        "name": _name(obj),
+        "kind": kind,
+        "capacity_type": karpenter_rules.capacity_type(found),
+        "instance_types": karpenter_rules.instance_types(found),
+        "zones": karpenter_rules.zones(found),
+        "min_size": None,
+        "max_size": None,
+        "ready": None,
+    }
+    if kind == "NodeClass":
+        item["instance_types"] = karpenter_rules.nodeclass_instance_types(obj)
+    if kind == "NodeClaim":
+        item["ready"] = karpenter_rules.nodeclaim_ready(obj)
+    return item
+
+
+def collect_compute_classes(reader: ClusterReader) -> dict[str, Any]:
+    """The ComputeClass objects of the cluster, counted by object."""
+    groups = reader.api_groups()
+    api_group = groups.get(COMPUTE_CLASS_GROUP)
+    if api_group is None:
+        return {"installed": False, "count": 0, "items": []}
+    try:
+        objects = reader.list_custom(COMPUTE_CLASS_GROUP, api_group.preferred, COMPUTE_CLASS_PLURAL)
+    except ResourceNotFound:
+        return {"installed": False, "count": 0, "items": []}
+    items = [{"name": _name(obj)} for obj in objects]
+    return {"installed": True, "count": len(items), "items": items}
+
+
+def collect_addons(reader: ClusterReader) -> dict[str, Any]:
+    """The add-ons the agent detects in the cluster."""
+    groups = reader.api_groups()
+    items: list[dict[str, Any]] = []
+
+    for name, group in DETECTED_ADDONS:
+        api_group = groups.get(group)
+        if api_group is None:
+            continue
+        items.append(
+            {
+                "name": name,
+                "version": api_group.preferred,
+                "status": STATUS_INSTALLED,
+                "api_versions": [f"{group}/{version}" for version in api_group.versions],
+            }
+        )
+
+    if _goldilocks_enabled(reader):
+        items.append(
+            {
+                "name": "goldilocks",
+                "version": None,
+                "status": STATUS_INSTALLED,
+                "api_versions": [],
+            }
+        )
+
+    return {"items": items}
+
+
+def _goldilocks_enabled(reader: ClusterReader) -> bool:
+    """Whether Goldilocks manages something in the cluster."""
+    for namespace in reader.list_namespaces():
+        labels = _metadata(namespace).get("labels") or {}
+        if str(labels.get(GOLDILOCKS_NAMESPACE_LABEL, "")).strip().lower() == "true":
+            return True
+    for vpa in reader.list_vpa():
+        if detect_source(_metadata(vpa).get("labels")) == "goldilocks":
+            return True
+    return False
+
+
+#: The collector of each kind, in the order the agent collects them.
+COLLECTORS = {
+    "nodes": collect_nodes,
+    "pods": collect_pods,
+    "usage_nodes": collect_usage_nodes,
+    "usage_pods": collect_usage_pods,
+    "namespaces": collect_namespaces,
+    "karpenter": collect_karpenter,
+    "vpa": collect_vpa,
+    "addons": collect_addons,
+    "compute_classes": collect_compute_classes,
+}
+
+
+__all__ = [
+    "COLLECTORS",
+    "COMPUTE_CLASS_GROUP",
+    "COMPUTE_CLASS_PLURAL",
+    "DETECTED_ADDONS",
+    "KARPENTER_RESOURCES",
+    "STATUS_INSTALLED",
+    "collect_addons",
+    "collect_compute_classes",
+    "collect_karpenter",
+    "collect_namespaces",
+    "collect_nodes",
+    "collect_pods",
+    "collect_usage_nodes",
+    "collect_usage_pods",
+    "collect_vpa",
+]

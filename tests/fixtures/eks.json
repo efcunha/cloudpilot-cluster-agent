@@ -1,0 +1,361 @@
+{
+  "api_groups": [
+    {
+      "name": "",
+      "versions": [
+        "v1"
+      ],
+      "preferred": "v1"
+    },
+    {
+      "name": "apps",
+      "versions": [
+        "v1"
+      ],
+      "preferred": "v1"
+    },
+    {
+      "name": "autoscaling.k8s.io",
+      "versions": [
+        "v1"
+      ],
+      "preferred": "v1"
+    },
+    {
+      "name": "metrics.k8s.io",
+      "versions": [
+        "v1beta1"
+      ],
+      "preferred": "v1beta1"
+    },
+    {
+      "name": "karpenter.sh",
+      "versions": [
+        "v1"
+      ],
+      "preferred": "v1"
+    },
+    {
+      "name": "karpenter.k8s.aws",
+      "versions": [
+        "v1beta1"
+      ],
+      "preferred": "v1beta1"
+    },
+    {
+      "name": "eks.amazonaws.com",
+      "versions": [
+        "v1"
+      ],
+      "preferred": "v1"
+    }
+  ],
+  "nodes": [
+    {
+      "metadata": {
+        "name": "ip-10-0-1-10",
+        "creationTimestamp": "2026-02-01T10:00:00Z",
+        "labels": {
+          "karpenter.sh/nodepool": "default",
+          "karpenter.sh/capacity-type": "spot",
+          "node.kubernetes.io/instance-type": "m6i.large",
+          "topology.kubernetes.io/zone": "us-east-1a",
+          "kubernetes.io/arch": "amd64"
+        }
+      },
+      "spec": {
+        "providerID": "aws:///us-east-1a/i-0aaa"
+      },
+      "status": {
+        "allocatable": {
+          "cpu": "3900m",
+          "memory": "16383816Ki"
+        }
+      }
+    },
+    {
+      "metadata": {
+        "name": "ip-10-0-2-20",
+        "creationTimestamp": "2026-02-02T10:00:00Z",
+        "labels": {
+          "eks.amazonaws.com/nodegroup": "ng-blue",
+          "eks.amazonaws.com/capacityType": "ON_DEMAND",
+          "node.kubernetes.io/instance-type": "c6i.xlarge",
+          "topology.kubernetes.io/zone": "us-east-1b",
+          "kubernetes.io/arch": "amd64"
+        }
+      },
+      "spec": {
+        "providerID": "aws:///us-east-1b/i-0bbb"
+      },
+      "status": {
+        "allocatable": {
+          "cpu": "7800m",
+          "memory": "32767632Ki"
+        }
+      }
+    },
+    {
+      "metadata": {
+        "name": "fargate-ip-192-168-1-1",
+        "creationTimestamp": "2026-02-03T10:00:00Z",
+        "labels": {
+          "eks.amazonaws.com/compute-type": "fargate"
+        }
+      },
+      "spec": {
+        "providerID": "aws:///us-east-1c/fargate-ip-192-168-1-1"
+      },
+      "status": {
+        "allocatable": {
+          "cpu": "250m",
+          "memory": "1048576Ki"
+        }
+      }
+    }
+  ],
+  "pods": [
+    {
+      "metadata": {
+        "name": "api-7d9f-abc",
+        "namespace": "prod",
+        "labels": {
+          "app.kubernetes.io/name": "api",
+          "team": "platform"
+        },
+        "ownerReferences": [
+          {
+            "kind": "ReplicaSet",
+            "name": "api-7d9f"
+          }
+        ]
+      },
+      "spec": {
+        "nodeName": "ip-10-0-1-10",
+        "containers": [
+          {
+            "name": "api",
+            "resources": {
+              "requests": {
+                "cpu": "250m",
+                "memory": "256Mi"
+              },
+              "limits": {
+                "cpu": "1",
+                "memory": "512Mi"
+              }
+            }
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "metadata": {
+        "name": "worker-0",
+        "namespace": "batch"
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "worker",
+            "resources": {}
+          }
+        ]
+      },
+      "status": {
+        "phase": "Pending"
+      }
+    }
+  ],
+  "namespaces": [
+    {
+      "metadata": {
+        "name": "prod",
+        "labels": {}
+      },
+      "status": {
+        "phase": "Active"
+      }
+    },
+    {
+      "metadata": {
+        "name": "goldilocks",
+        "labels": {
+          "goldilocks.fairwinds.com/enabled": "true"
+        }
+      },
+      "status": {
+        "phase": "Active"
+      }
+    }
+  ],
+  "vpa": [
+    {
+      "metadata": {
+        "name": "api-vpa",
+        "namespace": "prod",
+        "labels": {
+          "creator": "Fairwinds"
+        }
+      },
+      "spec": {
+        "targetRef": {
+          "kind": "Deployment",
+          "name": "api"
+        }
+      },
+      "status": {
+        "recommendation": {
+          "containerRecommendations": [
+            {
+              "containerName": "api",
+              "target": "250m",
+              "lowerBound": "200m",
+              "upperBound": "800m"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "metrics": {
+    "nodes": [
+      {
+        "metadata": {
+          "name": "ip-10-0-1-10"
+        },
+        "usage": {
+          "cpu": "1200m",
+          "memory": "2147483648Ki"
+        }
+      }
+    ],
+    "pods": [
+      {
+        "metadata": {
+          "name": "api-7d9f-abc",
+          "namespace": "prod"
+        },
+        "usage": {
+          "cpu": "50m",
+          "memory": "104857600Ki"
+        }
+      }
+    ]
+  },
+  "karpenter": {
+    "nodepools": [
+      {
+        "apiVersion": "karpenter.sh/v1",
+        "kind": "NodePool",
+        "metadata": {
+          "name": "default"
+        },
+        "spec": {
+          "template": {
+            "spec": {
+              "nodeClassRef": {
+                "kind": "EC2NodeClass",
+                "name": "default"
+              },
+              "requirements": [
+                {
+                  "key": "karpenter.sh/capacity-type",
+                  "operator": "In",
+                  "values": [
+                    "spot"
+                  ]
+                },
+                {
+                  "key": "node.kubernetes.io/instance-type",
+                  "operator": "In",
+                  "values": [
+                    "m6i.large",
+                    "m6i.xlarge"
+                  ]
+                },
+                {
+                  "key": "topology.kubernetes.io/zone",
+                  "operator": "In",
+                  "values": [
+                    "us-east-1a",
+                    "us-east-1b"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "nodeclaims": [
+      {
+        "apiVersion": "karpenter.sh/v1",
+        "kind": "NodeClaim",
+        "metadata": {
+          "name": "default-abc12"
+        },
+        "spec": {
+          "requirements": [
+            {
+              "key": "karpenter.sh/capacity-type",
+              "operator": "In",
+              "values": [
+                "spot"
+              ]
+            }
+          ]
+        },
+        "status": {
+          "conditions": [
+            {
+              "type": "Ready",
+              "status": "True"
+            }
+          ]
+        }
+      }
+    ],
+    "ec2nodeclasses": [
+      {
+        "apiVersion": "karpenter.k8s.aws/v1beta1",
+        "kind": "EC2NodeClass",
+        "metadata": {
+          "name": "default"
+        },
+        "spec": {
+          "instanceTypes": [
+            {
+              "instanceType": "m6i.large"
+            },
+            {
+              "instanceType": "m6i.xlarge"
+            }
+          ]
+        }
+      }
+    ],
+    "aksnodeclasses": [],
+    "gcenodeclasses": [],
+    "eksnodeclasses": [
+      {
+        "apiVersion": "eks.amazonaws.com/v1",
+        "kind": "NodeClass",
+        "metadata": {
+          "name": "auto-mode"
+        },
+        "spec": {
+          "instanceTypes": [
+            {
+              "type": "m7i.large"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "compute_classes": []
+}
