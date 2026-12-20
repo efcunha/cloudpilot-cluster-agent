@@ -1,0 +1,55 @@
+[project]
+name = "cloudpilot-cluster-agent"
+version = "0.1.0"
+description = "Outbound Kubernetes agent of CloudPilot: reads a cluster and sends the inventory to CloudPilot over an outbound connection only."
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+dependencies = [
+    # The agent runs outside the CloudPilot backend, on a customer cluster:
+    # it needs a Kubernetes client, an HTTP client and the Pydantic models of
+    # the vendored wire contract. None of them exists in the stdlib.
+    "httpx>=0.27,<1",
+    "kubernetes>=28,<35",
+    "pydantic>=2.7,<3",
+]
+
+[project.optional-dependencies]
+dev = [
+    "mypy>=1.11",
+    "pyyaml>=6",
+    "pytest>=8",
+    "ruff>=0.6",
+]
+
+[project.scripts]
+cloudpilot-cluster-agent = "cloudpilot_cluster_agent.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["cloudpilot_cluster_agent*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["."]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "N", "C4", "SIM", "RUF", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S108", "N802"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+mypy_path = "."
+packages = ["cloudpilot_cluster_agent"]
