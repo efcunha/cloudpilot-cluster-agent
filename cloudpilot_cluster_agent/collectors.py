@@ -196,22 +196,56 @@ def _collect_usage(reader: ClusterReader, kind: str) -> dict[str, Any]:
     window_seconds = 0
     for measurement in metrics:
         metadata = _metadata(measurement)
-        usage = measurement.get("usage") or {}
         window = measurement.get("windowSeconds")
         if isinstance(window, int):
             window_seconds = max(window_seconds, window)
         name = str(metadata.get("name") or "")
         namespace = metadata.get("namespace")
+        cpu_usage, memory_usage = _usage_of(measurement, kind)
         items.append(
             {
                 "name": name,
                 "namespace": namespace,
                 "node": name if kind == "nodes" else nodes_of_pods.get((str(namespace), name)),
-                "cpu_usage_m": cpu_millicores(usage.get("cpu")),
-                "memory_usage_b": memory_bytes(usage.get("memory")),
+                "cpu_usage_m": cpu_usage,
+                "memory_usage_b": memory_usage,
             }
         )
     return {"available": True, "window_seconds": window_seconds, "items": items}
+
+
+def _usage_of(measurement: dict[str, Any], kind: str) -> tuple[float | None, int | None]:
+    """The usage of a measurement, in millicores and in bytes.
+
+    The NodeMetrics of the metrics API carries its own usage; the
+    PodMetrics does not - the usage of a pod lives in the usage of each
+    of its containers. The item of a pod is therefore the sum of the
+    containers, the only aggregation the API allows.
+
+    An absent usage stays absent: it is never turned into a zero.
+    """
+    if kind == "pods":
+        return _usage_of_the_containers(measurement)
+
+    usage = measurement.get("usage") or {}
+    return cpu_millicores(usage.get("cpu")), memory_bytes(usage.get("memory"))
+
+
+def _usage_of_the_containers(measurement: dict[str, Any]) -> tuple[float | None, int | None]:
+    """The usage of the containers of a pod, summed."""
+    cpu_total: float | None = None
+    memory_total: int | None = None
+    for container in measurement.get("containers") or []:
+        if not isinstance(container, dict):
+            continue
+        usage = container.get("usage") or {}
+        cpu = cpu_millicores(usage.get("cpu"))
+        if cpu is not None:
+            cpu_total = cpu if cpu_total is None else cpu_total + cpu
+        memory = memory_bytes(usage.get("memory"))
+        if memory is not None:
+            memory_total = memory if memory_total is None else memory_total + memory
+    return cpu_total, memory_total
 
 
 def collect_usage_nodes(reader: ClusterReader) -> dict[str, Any]:
