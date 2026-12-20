@@ -1,0 +1,299 @@
+{
+  "api_groups": [
+    {
+      "name": "",
+      "versions": [
+        "v1"
+      ],
+      "preferred": "v1"
+    },
+    {
+      "name": "apps",
+      "versions": [
+        "v1"
+      ],
+      "preferred": "v1"
+    },
+    {
+      "name": "autoscaling.k8s.io",
+      "versions": [
+        "v1"
+      ],
+      "preferred": "v1"
+    },
+    {
+      "name": "metrics.k8s.io",
+      "versions": [
+        "v1beta1"
+      ],
+      "preferred": "v1beta1"
+    },
+    {
+      "name": "karpenter.sh",
+      "versions": [
+        "v1"
+      ],
+      "preferred": "v1"
+    },
+    {
+      "name": "karpenter.azure.com",
+      "versions": [
+        "v1beta1"
+      ],
+      "preferred": "v1beta1"
+    }
+  ],
+  "api_resources": {
+    "autoscaling.k8s.io/v1": [
+      "VerticalPodAutoscaler"
+    ],
+    "karpenter.azure.com/v1beta1": [
+      "AKSNodeClass"
+    ],
+    "karpenter.sh/v1": [
+      "NodePool",
+      "NodeClaim"
+    ],
+    "metrics.k8s.io/v1beta1": [
+      "NodeMetrics",
+      "PodMetrics"
+    ]
+  },
+  "nodes": [
+    {
+      "metadata": {
+        "name": "aks-systempool-1-vmss000000",
+        "creationTimestamp": "2026-02-01T10:00:00Z",
+        "labels": {
+          "kubernetes.azure.com/agentpool": "systempool",
+          "node.kubernetes.io/instance-type": "Standard_D4s_v5",
+          "topology.kubernetes.io/zone": "eastus-1",
+          "kubernetes.io/arch": "amd64"
+        }
+      },
+      "spec": {
+        "providerID": "azure:///subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.ContainerService/managedClusters/aks/virtualMachines/aks-systempool-1-vmss000000"
+      },
+      "status": {
+        "allocatable": {
+          "cpu": "3500m",
+          "memory": "7169632Ki"
+        }
+      }
+    },
+    {
+      "metadata": {
+        "name": "aks-nap-1",
+        "creationTimestamp": "2026-02-04T10:00:00Z",
+        "labels": {
+          "karpenter.sh/nodepool": "default",
+          "karpenter.sh/capacity-type": "on-demand",
+          "node.kubernetes.io/instance-type": "Standard_D8s_v5",
+          "topology.kubernetes.io/zone": "eastus-2",
+          "kubernetes.io/arch": "amd64"
+        }
+      },
+      "spec": {
+        "providerID": "azure:///subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.ContainerService/managedClusters/aks/virtualMachines/aks-nap-1"
+      },
+      "status": {
+        "allocatable": {
+          "cpu": "7800m",
+          "memory": "14848000Ki"
+        }
+      }
+    }
+  ],
+  "pods": [
+    {
+      "metadata": {
+        "name": "api-7d9f-abc",
+        "namespace": "prod",
+        "labels": {
+          "app.kubernetes.io/name": "api",
+          "team": "platform"
+        },
+        "ownerReferences": [
+          {
+            "kind": "ReplicaSet",
+            "name": "api-7d9f"
+          }
+        ]
+      },
+      "spec": {
+        "nodeName": "ip-10-0-1-10",
+        "containers": [
+          {
+            "name": "api",
+            "resources": {
+              "requests": {
+                "cpu": "250m",
+                "memory": "256Mi"
+              },
+              "limits": {
+                "cpu": "1",
+                "memory": "512Mi"
+              }
+            }
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "metadata": {
+        "name": "worker-0",
+        "namespace": "batch"
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "worker",
+            "resources": {}
+          }
+        ]
+      },
+      "status": {
+        "phase": "Pending"
+      }
+    }
+  ],
+  "namespaces": [
+    {
+      "metadata": {
+        "name": "prod",
+        "labels": {}
+      },
+      "status": {
+        "phase": "Active"
+      }
+    },
+    {
+      "metadata": {
+        "name": "goldilocks",
+        "labels": {
+          "goldilocks.fairwinds.com/enabled": "true"
+        }
+      },
+      "status": {
+        "phase": "Active"
+      }
+    }
+  ],
+  "vpa": [
+    {
+      "metadata": {
+        "name": "api-vpa",
+        "namespace": "prod",
+        "labels": {
+          "creator": "Fairwinds"
+        }
+      },
+      "spec": {
+        "targetRef": {
+          "kind": "Deployment",
+          "name": "api"
+        }
+      },
+      "status": {
+        "recommendation": {
+          "containerRecommendations": [
+            {
+              "containerName": "api",
+              "target": "250m",
+              "lowerBound": "200m",
+              "upperBound": "800m"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "metrics": {
+    "nodes": [
+      {
+        "metadata": {
+          "name": "ip-10-0-1-10"
+        },
+        "usage": {
+          "cpu": "1200m",
+          "memory": "2147483648Ki"
+        }
+      }
+    ],
+    "pods": [
+      {
+        "metadata": {
+          "name": "api-7d9f-abc",
+          "namespace": "prod"
+        },
+        "usage": {
+          "cpu": "50m",
+          "memory": "104857600Ki"
+        }
+      }
+    ]
+  },
+  "karpenter": {
+    "nodepools": [
+      {
+        "apiVersion": "karpenter.sh/v1",
+        "kind": "NodePool",
+        "metadata": {
+          "name": "default"
+        },
+        "spec": {
+          "template": {
+            "spec": {
+              "requirements": [
+                {
+                  "key": "karpenter.sh/capacity-type",
+                  "operator": "In",
+                  "values": [
+                    "on-demand"
+                  ]
+                },
+                {
+                  "key": "node.kubernetes.io/instance-type",
+                  "operator": "In",
+                  "values": [
+                    "Standard_D8s_v5"
+                  ]
+                },
+                {
+                  "key": "topology.kubernetes.io/zone",
+                  "operator": "In",
+                  "values": [
+                    "eastus-2"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "nodeclaims": [],
+    "ec2nodeclasses": [],
+    "aksnodeclasses": [
+      {
+        "apiVersion": "karpenter.azure.com/v1beta1",
+        "kind": "AKSNodeClass",
+        "metadata": {
+          "name": "default"
+        },
+        "spec": {
+          "instanceTypes": [
+            "Standard_D8s_v5",
+            "Standard_D4s_v5"
+          ]
+        }
+      }
+    ],
+    "gcenodeclasses": [],
+    "eksnodeclasses": []
+  },
+  "compute_classes": []
+}

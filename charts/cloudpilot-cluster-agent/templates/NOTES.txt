@@ -1,0 +1,13 @@
+The CloudPilot agent was installed as {{ include "cloudpilot-cluster-agent.fullname" . }}.
+
+  Cluster id : {{ .Values.cluster.id }}
+  CloudPilot : {{ .Values.cloudpilot.url }}
+  Interval   : {{ .Values.interval }} seconds
+  Image      : {{ .Values.image.repository }}@{{ .Values.image.digest }}
+
+The credential comes from the Secret {{ .Values.credential.existingSecret }}
+and is mounted as a file: the chart never creates a Secret with a value.
+
+Check the agent with:
+
+  kubectl --namespace {{ .Release.Namespace }} logs -l app.kubernetes.io/instance={{ .Release.Name }} -f

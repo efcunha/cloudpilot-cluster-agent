@@ -1,0 +1,128 @@
+{
+  "api_groups": [
+    {
+      "name": "",
+      "versions": [
+        "v1"
+      ],
+      "preferred": "v1"
+    },
+    {
+      "name": "apps",
+      "versions": [
+        "v1"
+      ],
+      "preferred": "v1"
+    }
+  ],
+  "api_resources": {},
+  "nodes": [
+    {
+      "metadata": {
+        "name": "node-1",
+        "creationTimestamp": "2026-02-01T10:00:00Z",
+        "labels": {
+          "kubernetes.io/arch": "amd64"
+        }
+      },
+      "spec": {
+        "providerID": "fake://node-1"
+      },
+      "status": {
+        "allocatable": {
+          "cpu": "1000m",
+          "memory": "1048576Ki"
+        }
+      }
+    }
+  ],
+  "pods": [
+    {
+      "metadata": {
+        "name": "api-7d9f-abc",
+        "namespace": "prod",
+        "labels": {
+          "app.kubernetes.io/name": "api",
+          "team": "platform"
+        },
+        "ownerReferences": [
+          {
+            "kind": "ReplicaSet",
+            "name": "api-7d9f"
+          }
+        ]
+      },
+      "spec": {
+        "nodeName": "ip-10-0-1-10",
+        "containers": [
+          {
+            "name": "api",
+            "resources": {
+              "requests": {
+                "cpu": "250m",
+                "memory": "256Mi"
+              },
+              "limits": {
+                "cpu": "1",
+                "memory": "512Mi"
+              }
+            }
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "metadata": {
+        "name": "worker-0",
+        "namespace": "batch"
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "worker",
+            "resources": {}
+          }
+        ]
+      },
+      "status": {
+        "phase": "Pending"
+      }
+    }
+  ],
+  "namespaces": [
+    {
+      "metadata": {
+        "name": "prod",
+        "labels": {}
+      },
+      "status": {
+        "phase": "Active"
+      }
+    },
+    {
+      "metadata": {
+        "name": "goldilocks",
+        "labels": {
+          "goldilocks.fairwinds.com/enabled": "true"
+        }
+      },
+      "status": {
+        "phase": "Active"
+      }
+    }
+  ],
+  "vpa": [],
+  "metrics": null,
+  "karpenter": {
+    "nodepools": [],
+    "nodeclaims": [],
+    "ec2nodeclasses": [],
+    "aksnodeclasses": [],
+    "gcenodeclasses": [],
+    "eksnodeclasses": []
+  },
+  "compute_classes": []
+}

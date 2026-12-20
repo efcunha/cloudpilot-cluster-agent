@@ -1,0 +1,124 @@
+{{/*
+The Deployment of the agent.
+
+One replica, no hostNetwork, no Service and no Ingress: the agent only
+makes outbound connections. The credential is mounted as a file and is
+never an argument. The rootfs is read-only and the health is a file that
+the exec probe reads: the agent listens on no port.
+*/}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "cloudpilot-cluster-agent.fullname" . }}
+  labels:
+    {{- include "cloudpilot-cluster-agent.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "cloudpilot-cluster-agent.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        {{- include "cloudpilot-cluster-agent.labels" . | nindent 8 }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "cloudpilot-cluster-agent.serviceAccountName" . }}
+      automountServiceAccountToken: true
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: agent
+          image: "{{ .Values.image.repository }}@{{ required "image.digest is required: the image is referenced by digest, never by a tag" .Values.image.digest }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - --cloudpilot-url
+            - {{ required "cloudpilot.url is required" .Values.cloudpilot.url | quote }}
+            - --credential-file
+            - {{ printf "/etc/cloudpilot/credential/%s" .Values.credential.key | quote }}
+            - --cluster-id
+            - {{ required "cluster.id is required: the id of the cluster as CloudPilot registered it" .Values.cluster.id | quote }}
+            - --interval
+            - {{ .Values.interval | quote }}
+            - --health-file
+            - {{ .Values.health.file | quote }}
+            {{- if .Values.tls.caSecret }}
+            - --ca-bundle
+            - {{ printf "/etc/cloudpilot/ca/%s" .Values.tls.key | quote }}
+            {{- end }}
+          {{- if .Values.proxy.enabled }}
+          env:
+            - name: HTTP_PROXY
+              value: {{ .Values.proxy.httpProxy | quote }}
+            - name: HTTPS_PROXY
+              value: {{ .Values.proxy.httpsProxy | quote }}
+            - name: NO_PROXY
+              value: {{ .Values.proxy.noProxy | quote }}
+          {{- end }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          livenessProbe:
+            exec:
+              command:
+                - /usr/bin/python3
+                - -c
+                - {{ printf "import os,sys; sys.exit(0 if os.path.exists('%s') else 1)" .Values.health.file | quote }}
+            initialDelaySeconds: 30
+            periodSeconds: 60
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: credential
+              mountPath: /etc/cloudpilot/credential
+              readOnly: true
+            - name: health
+              mountPath: {{ dir .Values.health.file | quote }}
+            {{- if .Values.tls.caSecret }}
+            - name: ca
+              mountPath: /etc/cloudpilot/ca
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: credential
+          secret:
+            secretName: {{ required "credential.existingSecret is required: the chart never creates a Secret with a value" .Values.credential.existingSecret }}
+            items:
+              - key: {{ .Values.credential.key }}
+                path: {{ .Values.credential.key }}
+                mode: 0400
+        - name: health
+          emptyDir: {}
+        {{- if .Values.tls.caSecret }}
+        - name: ca
+          secret:
+            secretName: {{ .Values.tls.caSecret }}
+            items:
+              - key: {{ .Values.tls.key }}
+                path: {{ .Values.tls.key }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
