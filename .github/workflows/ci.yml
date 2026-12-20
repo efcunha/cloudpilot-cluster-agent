@@ -119,8 +119,11 @@ jobs:
         run: |
           python -m venv "$RUNNER_TEMP/agentenv"
           "$RUNNER_TEMP/agentenv/bin/python" -m pip install --disable-pip-version-check --quiet .
+          # pip/setuptools/wheel are the bootstrap of the venv, and the agent itself is the
+          # local package: neither is a dependency the image ships, and neither is on PyPI.
           "$RUNNER_TEMP/agentenv/bin/python" -m pip list --format=freeze \
-            | grep -v "^cloudpilot-cluster-agent" > "$RUNNER_TEMP/requirements.txt"
+            | grep -v -e "^cloudpilot-cluster-agent" -e "^pip==" -e "^setuptools==" -e "^wheel==" \
+            > "$RUNNER_TEMP/requirements.txt"
           cat "$RUNNER_TEMP/requirements.txt"
       - name: osv-scanner
         # The upstream action google/osv-scanner-action ships an action.yml WITHOUT a top level
